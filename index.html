@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>聊深一點</title>
+<meta name="claude:search" content="聊深一點是一款對話卡牌遊戲，有摯友、新朋友、情侶、家人、同事、聯誼、road trip 和英文版。選一副牌，輪流抽卡回答，問題分三層由淺入深。">
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@300;600&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;--bg:#eef1f0;--ink:#17221f;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121917;--ink:#e8eeec;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121917;--ink:#e8eeec;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font-family:"華康細圓體","DFYuan-Light-B5","Chiron GoRound TC",sans-serif;font-weight:300}
+main{max-width:26rem;margin:auto;padding:24px 18px}
+h1{font-size:2.4rem;font-weight:600;margin:0 0 4px}p{margin:0 0 20px;line-height:1.7}
+#decks{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:inherit;cursor:pointer;border:1.5px solid var(--ink);background:none;color:var(--ink);border-radius:8px;padding:12px}
+button:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+button:disabled{opacity:.35}
+#decks button{aspect-ratio:5/6;border:0;color:#fff;font-size:1.35rem;font-weight:600;text-align:left;display:flex;align-items:flex-end;border-radius:14px}
+#card{min-height:26rem;border-radius:20px;padding:26px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;margin:16px 0}
+#q{font-size:1.6rem;line-height:1.7;margin:0}
+.row{display:flex;gap:10px}.row button{flex:1}
+#next{background:var(--ink);color:var(--bg);flex:2}
+[hidden]{display:none!important}
+</style></head><body><main>
+<section id="home"><h1>聊深一點</h1><p>選一副牌。輪流抽卡，抽到的人自己回答。題目裡的「對方」由抽卡的人指定一位，想跳過也可以。</p><div id="decks"></div></section>
+<section id="play" hidden>
+<button id="back">換一副牌</button>
+<div id="card" aria-live="polite"><span id="lv"></span><p id="q"></p><span id="count"></span></div>
+<div class="row"><button id="prev">上一張</button><button id="next">下一張</button></div>
+</section></main>
+<script>
+// 每副牌：[名稱,顏色,第一層,第二層,第三層]；! 開頭是行動卡
+const D=[
+["摯友版","#8a2f4b",
+"你記得我們是怎麼熟起來的嗎？|你覺得我最常掛在嘴邊的話是什麼？|我們哪一次出遊你最想重來？|如果用一道菜形容我，你選什麼？",
+"有什麼時候你需要我，但沒開口？|你覺得我這幾年變最多的是什麼？|你羨慕我哪一點？|!看著對方，說一件你一直很感謝但沒講過的事。",
+"我們之間有沒有一件你還介意的事？|你最怕我們因為什麼而疏遠？|你現在的人生，哪裡讓你覺得撐得很辛苦？|十年後你希望我們還會一起做什麼？"],
+["新朋友版","#1f6f68",
+"你的第一印象覺得我是什麼樣的人？|最近讓你很開心的一件小事？|放假時你通常怎麼回血？|有什麼東西你可以聊一小時不停？",
+"別人最常誤會你什麼？|你做過最衝動的決定是什麼？|什麼情況下你會覺得跟一個人很合？|!分享手機裡一張有故事的照片。",
+"你最近在煩惱什麼？|哪一段經歷讓你變成現在的樣子？|你希望朋友怎麼在你低潮時陪你？|聊到現在，你對我的印象改變了嗎？"],
+["情侶版","#a83a32",
+"你什麼時候開始注意到我？|我哪個小習慣你覺得可愛？|理想的無所事事週末長怎樣？|哪個瞬間你最想再經歷一次？",
+"我做什麼會讓你最有被愛的感覺？|吵架時你最希望我怎麼做？|你在這段關係裡有什麼改變？|!牽著手對看三十秒，再說出第一個想法。",
+"關於未來，你最期待和最不安的是什麼？|有什麼需求你一直不好意思說？|金錢、家庭、工作，哪個最需要我們談談？|你希望我永遠不要忘記你什麼？"],
+["家人版","#9a5b13",
+"小時候家裡哪道菜你最懷念？|你覺得我最像家裡的誰？|哪一次全家出遊你印象最深？|你年輕時最喜歡做什麼？",
+"你在我這個年紀時在擔心什麼？|什麼事讓你覺得我長大了？|家裡有什麼故事是我還不知道的？|!給對方一個擁抱，說一句平常說不出口的話。",
+"有沒有一個決定，你希望能重新選？|我做過什麼讓你受傷，而我可能不知道？|你希望老了以後怎麼生活？|你最希望我從你身上記得什麼？"],
+["同事版","#2f4d80",
+"你的第一份工作是什麼？|上班前一定要做的事？|午餐選擇困難時你的保命名單？|如果不做這行，你想做什麼？",
+"什麼樣的合作方式讓你最舒服？|工作上最有成就感的一次？|你希望同事知道你的哪個地雷？|!稱讚對方一個工作上的具體優點。",
+"你做這份工作是為了什麼？|哪次失敗教會你最多？|壓力大時，別人怎麼幫你最有用？|三年後你希望自己在哪裡？"],
+["聯誼版","#7b3fa0",
+"今天出門前花多久決定穿什麼？|鹹豆花還是甜豆花？為什麼？|最近在追什麼劇或在聽什麼歌？|你的隱藏技能是什麼？",
+"理想的第一次約會長怎樣？|你是主動派還是觀察派？|什麼小舉動會讓你加分？|!猜對方的興趣，猜錯的人回答一題追問。",
+"你在感情裡最重視什麼？|你理想的生活步調是什麼？|什麼價值觀你很難妥協？|今天聊完，你還想多知道對方什麼？"],
+["Road trip版","#4a6b1f",
+"這趟路第一首歌由你點，你選什麼？|休息站必買的是什麼？|你坐副駕會認真導航還是秒睡？|!用三十秒編一段窗外路人的人生。",
+"最難忘的一次旅行意外？|如果現在可以不回家，你想開去哪？|哪個地方你去過就變得不一樣？|!輪流接唱一首大家都會的歌。",
+"你現在想暫時逃離什麼？|人生像這條路，你覺得自己開到哪了？|有沒有一個人，你想載他再走一次某段路？|這趟結束後，你希望記住哪一刻？"],
+["English","#22303c",
+"What small thing made you smile this week?|What was your first impression of me?|What could you talk about for hours?|Where do you feel most at home?",
+"What do people often get wrong about you?|What are you proud of but rarely mention?|When did you last change your mind about something big?|!Give each other one honest compliment.",
+"What are you afraid to want?|What do you wish someone would ask you?|Who shaped you the most, and how?|What will you remember from this conversation?"]];
+const E=[
+[
+"最近手機裡最常聊天的是誰？聊些什麼？|你覺得我們最有默契的是哪件事？|我做過最讓你哭笑不得的事？|哪首歌會讓你想到我？|如果明天一起放假，你想幹嘛？|你覺得別人看我們是什麼組合？|我推薦過你的東西，哪個你真的喜歡？",
+"你什麼時候覺得「這個朋友可以深交」？|我哪句話你一直記到現在？|你難過時最想聽到什麼，最不想聽到什麼？|有什麼事你只敢跟我講？|你覺得我低潮時是什麼樣子？|我們的相處，你最珍惜哪一部分？|你覺得我在哪件事上對自己太嚴格？",
+"你有沒有對我吃醋或失落過？|有什麼事你想告訴我，卻怕我評價你？|你覺得自己是個好朋友嗎？為什麼？|最近一次覺得孤單是什麼時候？|哪個遺憾你到現在還放不下？|如果我們很久沒聯絡，你希望我怎麼開口？|你希望我在你人生裡扮演什麼角色？"],
+[
+"你的名字是怎麼來的？|你是早鳥還是夜貓子？|最近一次嘗試的新東西是什麼？|哪種食物你絕對不碰？|你最想去哪裡住一個月？|朋友都怎麼叫你？由來是什麼？|手機裡最常用的 app 是哪個？",
+"你理想的一天怎麼過？|什麼事會讓你瞬間有好感？|你最近改掉或養成什麼習慣？|小時候想當什麼？|你做什麼事時最像自己？|你的社交電量通常可以撐多久？|哪部作品對你影響很大？",
+"你最重視朋友的哪個特質？|你對什麼事的看法跟以前完全相反？|你現在最想練成的能力是什麼？|什麼時候你會想自己一個人？|你為自己感到驕傲的一件事？|如果不怕失敗，你會做什麼？|對你來說，怎樣算過得好？"],
+[
+"第一次約會你記得什麼細節？|你手機裡最喜歡我哪張照片？|我做的哪件事讓你笑最久？|哪首歌可以當我們的主題曲？|你最想跟我一起學什麼？|我穿什麼你最喜歡？|我們最有默契的分工是什麼？",
+"你覺得我們最像的地方是什麼？|什麼時候你覺得和我很靠近？|你需要獨處時，希望我怎麼做？|我哪個舉動讓你覺得被支持？|你最喜歡我們的哪個日常儀式？|有什麼事你想要我多主動一點？|你什麼時候確定想跟我在一起？",
+"你在感情裡最害怕什麼？|過去的經驗怎麼影響現在的你？|什麼情況會讓你覺得不被重視？|對結婚或長期承諾，你真正的想法？|想不想要小孩？你的考量是什麼？|我們之間什麼最值得守住？|一年後，你希望我們有什麼不同？"],
+[
+"你小時候的綽號是什麼？|家裡誰最會講冷笑話？|過年你最期待什麼？|你第一份薪水花在哪？|你學生時代是什麼樣的人？|哪個家裡的老物件你最捨不得丟？|最近什麼事讓你心情很好？",
+"你和另一半或好友是怎麼認識的？|我出生時你在想什麼？|你從爸媽身上學到什麼？|家裡哪個習慣你想一直傳下去？|你最近身體或睡眠還好嗎？|什麼時候你覺得我們家很團結？|你有什麼一直想做還沒做的事？",
+"你人生最辛苦的是哪段時間？怎麼撐過來的？|你有想對長輩說卻來不及的話嗎？|當爸媽或當子女，最難的是什麼？|你希望我多久陪你一次？怎麼陪？|哪件事你其實一直以我為榮？|有什麼事你希望家人早點跟你道歉或道謝？|如果需要照顧，你有什麼期望？"],
+[
+"你的上班必備飲料？|辦公桌上哪樣東西最能代表你？|你是先回訊息還是先做事？|加班時的精神糧食是什麼？|下班後第一件事？|最想要公司增加什麼福利？|你學生時代打過什麼工？",
+"你一天中效率最高是何時？|開會時你最希望大家做到什麼？|你偏好訊息、信件還是當面講？|誰曾經在工作上幫過你一把？|入行後最意外的發現是什麼？|你怎麼讓自己下班不想工作？|最近學到的一個實用技巧？",
+"你理想中的主管是什麼樣子？|收到批評時，你希望對方怎麼說？|團隊裡你最自然扮演什麼角色？|什麼事讓你覺得工作有意義？|你想被同事記得什麼？|如果可以改一個工作流程，你改哪個？|你想學但還沒機會學的是什麼？"],
+[
+"你的手搖固定點法？|理想週末在家還是出門？|你最拿手的一道菜？|貓派還是狗派？為什麼？|KTV 必點哪一首？|旅行時你負責規劃還是跟著走？|最近一次大笑是因為什麼？",
+"朋友會怎麼介紹你？|你回訊息是秒回型還是累積型？|喜歡一個人時你會有什麼表現？|理想的相處頻率是多久見一次？|什麼行為會讓你立刻扣分？|你下班後怎麼充電？|最近很想找人一起做的事？",
+"你覺得好的伴侶是什麼樣子？|意見不合時你通常怎麼處理？|你需要多少個人空間？|過去的感情教會你什麼？|五年內有什麼重要計畫？|什麼時候你會覺得安心？|你在關係裡最能給對方什麼？"],
+[
+"車上零食只能帶一種，你帶什麼？|你會選山線還是海線？|你開車或搭車有什麼怪癖？|誰最可能迷路？為什麼？|這趟你最期待吃什麼？|!幫這趟旅行取一個片名。|現在的心情像哪一種天氣？",
+"小時候全家出遊的車上記憶？|哪首歌一播你就回到某個年代？|你做過最臨時起意的事？|旅伴做什麼會讓你翻白眼？|看過最美的風景在哪？|如果車上能多載一個人，你找誰？|理想的旅行是趕行程還是放空？",
+"最近什麼事讓你一直在腦中打轉？|哪個轉彎改變了你的人生？|你想回到哪一天重開一次？|什麼時候你覺得很自由？|有什麼目標你悄悄放棄了？|今年的你想感謝誰？|下一站的人生，你想開往哪？"],
+[
+"What was your favorite game as a child?|What is your comfort food?|Which song is stuck in your head lately?|Are you a planner or an improviser?|Where would you fly tomorrow?|What did you want to be growing up?|What is your perfect Sunday?",
+"What makes you feel truly heard?|What habit are you trying to build?|Which friendship has changed you?|What do you miss from ten years ago?|When do you feel most confident?|What is the best advice you have received?|How do you recharge after a hard week?",
+"What are you still healing from?|What does success mean to you now?|What have you forgiven yourself for?|What do you find hardest to ask for?|Which belief have you outgrown?|What do you hope people say about you?|What would you do with one more free year?"]];
+D.forEach((d,n)=>E[n].forEach((s,l)=>d[2+l]+="|"+s));
+const F=[["你覺得對方最勇敢的一次是什麼？|跟對方相處時，你最放鬆的是哪種時刻？|你最想跟對方一起完成什麼事？|對方的哪個決定讓你刮目相看？|你會怎麼跟新朋友介紹對方？|對方身上哪個特質十年都沒變？|你最近一次想到對方是因為什麼？|如果對方開一間店，你覺得會賣什麼？","你難過時，希望對方陪你說話還是陪你安靜？|你覺得自己哪一面只有熟人看得到？|對方給過的哪個建議你真的用上了？|有哪件事你很慶幸當時有人陪？|你覺得你們最不一樣的價值觀是什麼？|最近什麼事讓你覺得自己長大了？|你最希望朋友記得你的哪個樣子？|你覺得維持友情最難的是什麼？","你現在最放不下的一件事是什麼？|有沒有一句道歉，你一直想說？|什麼時候你假裝沒事，其實很有事？|你覺得自己欠這段友情什麼？|如果對方做了你不認同的決定，你會怎麼說？|你對現在的自己最不滿意哪裡？|你最怕哪一種失去？|老了以後，你希望你們的友情長什麼樣？"],["最近讓你很投入的事是什麼？|你最喜歡自己住的城市哪一點？|如果多出一天假，你會怎麼用？|你最近學會了什麼？|你旅行時最在意什麼？|什麼話題會讓你眼睛發亮？|你做過最有成就感的小事？|你最想體驗哪一種別人的生活？|你會推薦別人一定要試一次什麼？","你跟陌生人熟起來通常靠什麼？|什麼小事會讓你心情瞬間變差？|你做決定靠直覺還是分析？|你最欣賞哪一種人？|你身上有什麼反差？|最近一次改變想法是因為什麼？|你覺得自己最幸運的事？|壓力大時你會先做什麼？|你心中的好週末少不了什麼？","你目前人生最重要的三件事？|有什麼夢想你很少跟人說？|你花最多力氣學會的一課是什麼？|什麼時候你覺得自己被理解？|你想成為什麼樣的大人？|你最想感謝哪個曾經幫過你的人？|有什麼事你現在比五年前看得開？|認識新朋友時，你最擔心什麼？"],["你最喜歡跟對方一起吃什麼？|哪一次出遊讓你更認識對方？|你覺得對方認真時是什麼樣子？|對方的哪句話最能讓你開心？|你想跟對方建立什麼新的小儀式？|你覺得你們誰比較黏人？為什麼？|最近一次覺得對方很可靠是什麼時候？|理想的紀念日怎麼過？","你生氣時需要多久冷靜？|什麼樣的道歉你最能接受？|你希望難過時對方先做什麼？|跟異性相處的界線，你怎麼看？|你覺得誰付出比較多？你的感受是什麼？|在這段關係裡，你學會了什麼？|你希望怎麼分配兩人時間和朋友時間？","你對同住最期待和最擔心什麼？|兩邊家人的期待，你想怎麼面對？|存錢和花錢，你希望我們怎麼約定？|如果工作要搬到遠方，你會怎麼考慮？|什麼事是你絕對無法接受的？|你有沒有什麼不安，希望被好好聽完？|老了以後，你想過什麼樣的生活？"],["你覺得家裡最有默契的是誰和誰？|哪一天你覺得回家真好？|對方做的哪件小事讓你覺得貼心？|家裡發生過最好笑的誤會是什麼？|你最想全家一起去哪裡？|你小時候最崇拜誰？|家人的哪句口頭禪你也學會了？|你最近想跟家人分享的好消息是什麼？","你覺得家人最誤會你哪一點？|在家裡你通常扮演什麼角色？|什麼關心方式會讓你有壓力？|你希望意見不合時家人怎麼溝通？|家裡的哪個改變讓你最適應不來？|你什麼時候覺得對方很辛苦？|你從家人身上學到最重要的金錢觀是什麼？","有沒有一件往事，你想聽聽對方的版本？|你對家裡最放心不下的是什麼？|有什麼期待讓你覺得很重？|你希望家裡重要的事怎麼一起決定？|關於財產和傳承，你希望怎麼好好談？|生病時，你希望家人知道你的哪些想法？|你希望這個家十年後是什麼樣子？"],["你目前工作中最喜歡的部分？|剛到職時最讓你緊張的是什麼？|你解壓的下班活動是什麼？|團建活動你最想辦什麼？|什麼事會讓你一天工作順利？|你有什麼工作以外的專長？|最近一件想分享的小成功？","交接工作時你最在意什麼？|你覺得好的回饋長什麼樣子？|忙不過來時，你會怎麼開口求助？|你喜歡被怎麼肯定？|開會意見不同時，你通常怎麼做？|你對下班後傳訊息的看法？|什麼情況最消耗你的精力？","你在職涯上最猶豫的一次是什麼？|你希望三年內學會什麼？|什麼原因會讓你想留在一個團隊？|工作和生活，你想守住哪條界線？|你給剛入行的自己什麼建議？|除了薪水，你最重視工作的什麼？"],["你最近最期待的一件事？|你假日最常出現在哪裡？|最想找人陪你去吃什麼？|你做過最有趣的工作或打工經驗？|你覺得自己最可愛的小缺點？|如果明天出發旅行，你想去哪？|最近讓你有成就感的事？","你欣賞對象的哪個小細節？|你喜歡慢慢認識還是快速確認？|約會誰付錢，你怎麼看？|曖昧時你最怕什麼？|你表達關心的方式是什麼？|工作忙時你希望怎麼保持聯絡？|什麼樣的聊天讓你想繼續下去？","你期待什麼樣的兩人生活？|你跟家人的關係如何影響你的感情觀？|你對結婚的想像是什麼？|吵架後你需要什麼才能和好？|你希望另一半支持你的什麼目標？|單身讓你學到什麼？"],["出發前你一定會確認什麼？|路上看到什麼你會想停車？|你心中最適合兜風的地方？|副駕的最大職責是什麼？|旅途中最讓你放鬆的時刻？|如果迷路發現一間小店，你會進去嗎？|這趟最想拍下什麼畫面？|回程時你通常是什麼心情？","你最想再訪哪個城市？為什麼？|旅行中遇過最溫暖的陌生人？|行程被打亂時你通常怎麼反應？|哪一趟旅行讓你更認識自己？|你一個人旅行過嗎？感覺如何？|旅伴之間最需要什麼默契？|你做過最值得的繞路是什麼？|什麼風景會讓你安靜下來？","如果可以放一個月長假，你想弄清楚什麼？|現在的生活有哪裡想換條路走？|你曾經在哪裡覺得重新開始了？|什麼事讓你一直不敢出發？|你覺得家是一個地方還是一些人？|一路走來，誰幫你指過路？|你希望五年後的自己在哪裡醒來？"],["What is a small win you had recently?|What would you happily do all day?|Which place changed how you see things?|What are you looking forward to?|What skill would you love to have?|Who do you call with good news?","How do you like to be comforted?|What makes you lose track of time?|What is something you changed your mind about this year?|When do you feel out of place?|What do you value most in a friend?|What is a risk you are glad you took?","What question are you still trying to answer?|What do you wish you had said to someone?|When did you last feel truly proud?|What are you ready to let go of?|What does home mean to you?|What would your younger self think of you now?"]];
+D.forEach((d,n)=>F[n].forEach((s,l)=>d[2+l]+="|"+s));
+const $=i=>document.getElementById(i);let list=[],i=0,en;
+const N=[["第一層　認識","第二層　靠近","第三層　交心"],["Level 1 · Notice","Level 2 · Connect","Level 3 · Reflect"]];
+const X=new Set(["摯友版｜我們哪一次出遊你最想重來？","摯友版｜哪首歌會讓你想到我？","摯友版｜如果明天一起放假，你想幹嘛？","摯友版｜我推薦過你的東西，哪個你真的喜歡？","摯友版｜有什麼時候你需要我，但沒開口？","摯友版｜你有沒有對我吃醋或失落過？","新朋友版｜你的第一印象覺得我是什麼樣的人？","新朋友版｜你的名字是怎麼來的？","新朋友版｜哪種食物你絕對不碰？","新朋友版｜朋友都怎麼叫你？由來是什麼？","新朋友版｜小時候想當什麼？","新朋友版｜哪部作品對你影響很大？","新朋友版｜哪一段經歷讓你變成現在的樣子？","新朋友版｜聊到現在，你對我的印象改變了嗎？","情侶版｜你什麼時候開始注意到我？","情侶版｜我哪個小習慣你覺得可愛？","情侶版｜我做的哪件事讓你笑最久？","情侶版｜哪首歌可以當我們的主題曲？","家人版｜家裡誰最會講冷笑話？","家人版｜過年你最期待什麼？","家人版｜你學生時代是什麼樣的人？","家人版｜!給對方一個擁抱，說一句平常說不出口的話。","家人版｜你希望我多久陪你一次？怎麼陪？","同事版｜上班前一定要做的事？","同事版｜你的上班必備飲料？","聯誼版｜你的手搖固定點法？","聯誼版｜KTV 必點哪一首？","Road trip版｜這趟路第一首歌由你點，你選什麼？","Road trip版｜!幫這趟旅行取一個片名。","Road trip版｜!輪流接唱一首大家都會的歌。","Road trip版｜哪首歌一播你就回到某個年代？","Road trip版｜你想回到哪一天重開一次？"]);
+function show(){const c=list[i],a=c.t[0]=="!";
+$("lv").textContent=N[+en][c.l]+(a?(en?" (action)":"　行動卡"):"");
+$("q").textContent=(a?c.t.slice(1):c.t).replace("我出生時你在想什麼","家裡哪個時刻讓你最感動").replace("你在我這個年紀時在擔心什麼","十年前的你在擔心什麼").replace("你年輕時最喜歡","你小時候最喜歡").replace("first impression of me?","first impression of someone here?").replace(/我(?!們)/g,"對方");$("count").textContent=(i+1)+" / "+list.length;
+$("prev").disabled=!i;$("next").textContent=i==list.length-1?"再玩一次":"下一張"}
+let cur;
+function start(d){cur=d;en=d[0]=="English";list=d.slice(2).flatMap((s,l)=>{const a=s.split("|");for(let k=a.length-1;k>0;k--){const j=Math.random()*(k+1)|0;[a[k],a[j]]=[a[j],a[k]]}return a.map(t=>({t,l}))}).filter(x=>!X.has(d[0]+"｜"+x.t));
+i=0;$("card").style.background=bg(D.indexOf(d));document.body.style.background=`color-mix(in srgb,${d[1]} 14%,var(--bg))`;$("home").hidden=true;$("play").hidden=false;show();scrollTo(0,0)}
+// 各版本背景：暖光、圓點、交疊圓、餐桌格紋、筆記方格、彩紙、山丘公路、斜紋
+const w="rgba(255,255,255,.13)",t="transparent";
+const B=[
+`radial-gradient(circle at 85% 10%,${w} 0 70px,${t} 71px),radial-gradient(circle at 10% 90%,${w} 0 110px,${t} 111px)`,
+`radial-gradient(${w} 3px,${t} 4px) 0 0/28px 28px`,
+`radial-gradient(circle at 62% 92%,${w} 0 80px,${t} 81px),radial-gradient(circle at 90% 92%,${w} 0 80px,${t} 81px)`,
+`repeating-linear-gradient(0deg,${w} 0 18px,${t} 18px 36px),repeating-linear-gradient(90deg,${w} 0 18px,${t} 18px 36px)`,
+`linear-gradient(${w} 1px,${t} 1px) 0 0/24px 24px,linear-gradient(90deg,${w} 1px,${t} 1px) 0 0/24px 24px`,
+`radial-gradient(circle at 20% 30%,${w} 6px,${t} 7px) 0 0/90px 70px,radial-gradient(circle at 70% 70%,rgba(255,220,120,.3) 4px,${t} 5px) 0 0/60px 80px`,
+`repeating-linear-gradient(90deg,#fff6 0 22px,${t} 22px 40px) 0 calc(100% - 22px)/100% 4px no-repeat,radial-gradient(ellipse at 20% 110%,${w} 0 45%,${t} 46%),radial-gradient(ellipse at 90% 115%,${w} 0 50%,${t} 51%)`,
+`repeating-linear-gradient(45deg,${w} 0 2px,${t} 2px 16px)`];
+const bg=n=>B[n]+","+D[n][1];
+D.forEach(d=>{const b=document.createElement("button");b.textContent=d[0];b.style.background=bg(D.indexOf(d));b.onclick=()=>start(d);$("decks").append(b)});
+$("next").onclick=()=>{if(i==list.length-1)return start(cur);i++;show()};
+$("prev").onclick=()=>{i--;show()};
+$("back").onclick=()=>{document.body.style.background="";$("play").hidden=true;$("home").hidden=false};
+</script></body></html>
